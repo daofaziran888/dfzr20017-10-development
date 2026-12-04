@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.errors import DomainError
 from app.routers import ROUTERS
 from app.store import store
 
@@ -21,6 +23,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(DomainError)
+async def domain_error_handler(_request, exc: DomainError) -> JSONResponse:
+    """领域规则失败统一回执：HTTP 200 + ok=false，与通用登记/动作接口契约一致。"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"ok": False, "message": exc.message, "entry": None},
+    )
 
 @app.get("/api/health")
 def health() -> dict[str, object]:

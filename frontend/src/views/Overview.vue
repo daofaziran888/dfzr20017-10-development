@@ -20,7 +20,7 @@
       </thead>
       <tbody>
         <tr v-for="row in moduleRows" :key="row.name">
-          <td>{{ row.name }}</td>
+          <td>{{ moduleLabel(row.name) }}</td>
           <td>{{ row.created }}</td>
           <td>{{ row.pending }}</td>
           <td>{{ row.abnormal }}</td>
@@ -38,6 +38,36 @@ import { fetchJson } from '@/api/client'
 type Overview = {
   cards: { label: string; value: number }[]
   modules: { name: string; created: number; pending: number; abnormal: number }[]
+}
+
+const MODULE_LABELS: Record<string, string> = {
+  heritage_item: '非遗项目',
+  inheritor: '传承人名录',
+  skill_record: '技艺实录',
+  workshop: '传习所',
+  training: '授徒记录',
+  exhibition: '展演活动',
+  survey: '田野调查',
+  endangerment: '濒危评估',
+  funding: '专项经费',
+  audit: '专家评审',
+  documentation: '文献档案',
+  restoration: '修复保护',
+  product_dev: '文创开发',
+  festival: '民俗节庆',
+  digital_archive: '数字档案',
+  cooperation: '合作交流',
+  rights: '知识产权',
+  annual_report: '年度报告',
+  trial_venue: '试选场所档案',
+  trial_offering: '课程开班条目',
+  venue_trial: '场所试选记录',
+  makeup_application: '补办课位申请',
+  checkin_roster: '报到名单',
+}
+
+function moduleLabel(name: string): string {
+  return MODULE_LABELS[name] ?? name
 }
 
 const cards = ref<Overview['cards']>([])

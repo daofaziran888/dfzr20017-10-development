@@ -8,6 +8,10 @@ from pathlib import Path
 import sqlite3
 
 from app.seed import SEED_ROWS
+from app.seed_trial import TRIAL_SEED_ROWS
+
+# 通用 18 模块种子 + 场所试选场景种子（key 互不重叠）
+ALL_SEED_ROWS: dict[str, list[dict]] = {**SEED_ROWS, **TRIAL_SEED_ROWS}
 
 
 class Store:
@@ -23,12 +27,43 @@ class Store:
                 "INSERT OR IGNORE INTO modules VALUES (?,?)",
                 [
                     (name, json.dumps(rows, ensure_ascii=False))
-                    for name, rows in SEED_ROWS.items()
+                    for name, rows in ALL_SEED_ROWS.items()
                 ],
             )
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
+
+    @contextmanager
+    def transaction(self):
+        """跨模块原子写事务：BEGIN IMMEDIATE 抢先持有写锁，多份 JSON 快照一起提交。
+
+        场所试选的席位分配需要同时改动开班条目、试选记录、补办申请和报到名单，
+        必须在同一个 sqlite 事务内完成“重读-校验-写入”，避免一席分给两人。
+        """
+        with closing(self.connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+
+    @staticmethod
+    def load_blob(db, module):
+        row = db.execute(
+            "SELECT records FROM modules WHERE name=?", (module,)
+        ).fetchone()
+        return json.loads(row[0]) if row else []
+
+    @staticmethod
+    def save_blob(db, module, records):
+        db.execute(
+            "INSERT INTO modules (name, records) VALUES (?,?) "
+            "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+            (module, json.dumps(records, ensure_ascii=False)),
+        )
 
     @contextmanager
     def edit(self, module):
@@ -53,7 +88,7 @@ class Store:
         return json.loads(row[0]) if row else []
 
     def module_names(self):
-        return sorted(SEED_ROWS)
+        return sorted(ALL_SEED_ROWS)
 
     def rows(self, module):
         active = self.active.get()

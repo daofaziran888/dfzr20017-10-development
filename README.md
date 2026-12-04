@@ -75,3 +75,39 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 场所试选（授徒归班专项）
+
+授徒记录新增「场所试选」页面（前端路由 `/venue-trial`，导航「场所试选」），
+后端为独立领域服务 `app/services/venue_trial.py` 与路由 `app/routers/venue_trial.py`，
+场景种子在 `app/seed_trial.py`（随 Store 初始化，每个测试库都会得到标准叙事数据：
+同名课程「苏绣技艺」在甲场/乙场秋班各一条、乙场秋班公开停收已办结并保留 1 席
+保护单位补办课位、小林的试选 `SX-2026-0901`、持召回单的郑海申请同一席）。
+
+核心身份：一条可约选项 = 课程名称 × 传习场所 × 开课周期，稳定编号 `offering_code`；
+试选记录快照该编号，翻页/重查/有效性核对都锚定原选项，不会换成同名场所结果。
+
+主要接口（前缀 `/api/venue_trial`，同时兼容 `/api/venue_trial` 通用集合风格）：
+
+- `GET /offerings?course=&cycle=&venue=&current_only=true&page=&size=`：按课程/周期/场所检索，
+  返回 `selectable` 与 `block_reason`；仅「场所已确认 + 本期 + 公开开放」可公众试选，
+  别期名额与停收条目只展示不可选原因。
+- `GET /offerings/{code}`、`GET /offerings/{code}/validity`：选项详情与有效性。
+- `GET|POST /trials`（及 `/api/venue_trial`）：试选记录列表/登记；
+  `POST /trials/{no}/actions`（动作：`提交归班`、`取消试选`）；
+  `GET /trials/{no}/validity`：按原场原周期核对原选项是否仍有效。
+- `GET /makeup/candidates?offering_code=` 或 `?trial_no=`：按原场+开课周期核对补办资格，
+  汇总试选学员与召回单申请。
+- `POST /makeup/applications`：补办课位申请（召回单需单号，试选凭证须与学员/原场一致）。
+- `POST /makeup/roster`：传习所办理本期补办课位，按试选记录核对能到原场的学员并出具
+  `checkin_roster` 报到名单；传 `admit_ref` 时在跨模块 sqlite 事务内原子确认唯一席位，
+  一席不可分两人，重复查询不释放席位。
+- `GET /rosters`、`GET /rosters/{no}`、`POST /rosters/{no}/actions`（`确认补办归班`）。
+- 授徒工作台 `POST /api/training` 与 `POST /api/training/{id}/actions` 携带
+  `试选记录编号`/`报到名单编号` 时，由 `TrainingService` 关联名单服务端校验实际归班
+  （学员、名单确认席位、原场、周期、课程一致）；失败返回 `ok:false` 并把原试选置为
+  `待重选`，绝不自动改到同名场所。前端授徒工作台支持从名单页深链预填凭证。
+
+测试：`backend/tests/test_venue_trial.py` 覆盖上述全部规则（16 个集成测试）；
+`/tmp/ui-check/walkthrough.mjs` 为 Playwright 走查脚本（25 项 UI 断言）。
+

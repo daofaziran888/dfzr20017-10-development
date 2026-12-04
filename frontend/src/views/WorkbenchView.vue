@@ -6,6 +6,15 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <button
+          v-if="meta.key === 'training'"
+          class="btn"
+          data-testid="goto-venue-trial"
+          type="button"
+          @click="router.push('/venue-trial')"
+        >
+          前往场所试选
+        </button>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -73,6 +82,13 @@
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
         <h3>登记{{ meta.entity }}</h3>
+        <p
+          v-if="meta.key === 'training' && (createValues['试选记录编号'] || createValues['报到名单编号'])"
+          class="roster-hint"
+          data-testid="training-roster-hint"
+        >
+          已关联场所试选记录与报到名单，提交时服务端将按原场、开课周期校验实际归班；校验失败需留待重选，不能改到同名场所。
+        </p>
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
           <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
@@ -95,6 +111,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import {
   createEntry,
@@ -106,6 +123,8 @@ import {
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
+const route = useRoute()
+const router = useRouter()
 const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
@@ -146,6 +165,13 @@ async function exportRows() {
 
 function openCreate() {
   createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
+  // 从场所试选/报到名单页跳转过来时，预填归班凭证，服务端据此校验实际归班
+  if (props.moduleKey === 'training') {
+    const trialNo = String(route.query.trial ?? '').trim()
+    const rosterNo = String(route.query.roster ?? '').trim()
+    if (trialNo) createValues.value['试选记录编号'] = trialNo
+    if (rosterNo) createValues.value['报到名单编号'] = rosterNo
+  }
   errorMessage.value = ''
   showCreate.value = true
 }
@@ -192,3 +218,16 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.roster-hint {
+  background: #e7f4ec;
+  border: 1px solid #bfe3cd;
+  color: #176b3a;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+</style>
